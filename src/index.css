@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-studio-bg: #111113;
+  --color-studio-canvas: #0c0c0e;
+  --color-studio-panel: #161619;
+  --color-studio-surface: #1d1d21;
+  --color-studio-hover: #25252b;
+  --color-studio-border: #2a2a31;
+  --color-studio-border-strong: #3a3a44;
+
+  --color-ink-primary: #f2f2f4;
+  --color-ink-secondary: #a1a1aa;
+  --color-ink-muted: #71717a;
+
+  --color-accent: #e879a0;
+  --color-accent-hover: #f092b4;
+  --color-accent-muted: #3b202b;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--color-studio-bg);
+    color: var(--color-ink-primary);
+    font-family: var(--font-sans);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle dark scrollbar for studio inspector panels */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background-color: #2f2f37;
+  border-radius: 3px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #43434e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "NAQSH Print Studio",
+  "description": "Extract visible artwork from customer hoodie photos and export transparent PNGs for print-on-demand production using classical computer vision.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

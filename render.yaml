@@ -1,0 +1,53 @@
+# Render Blueprint for NAQSH Print Studio Backend (Single-Instance Ephemeral Mode)
+# Deploy the React/Vite frontend separately on Vercel and set ALLOWED_ORIGINS to your
+# exact Vercel HTTPS URL (no trailing slash, no wildcard *).
+
+services:
+  - type: web
+    name: naqsh-print-studio-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: standard # 2 GB RAM recommended for full-resolution OpenCV GrabCut & 300 PPI PNG export
+    numInstances: 1 # Required for ephemeral single-instance temporary storage isolation
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: ENABLE_DOCS
+        value: "false"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false # Set in Render dashboard to e.g. https://naqsh-print-studio.vercel.app
+      - key: SESSION_TTL_SECONDS
+        value: "3600"
+      - key: UPLOAD_TTL_SECONDS
+        value: "1800"
+      - key: CLEANUP_INTERVAL_SECONDS
+        value: "300"
+      - key: UPLOAD_DIR
+        value: /tmp/naqsh_uploads
+      - key: MAX_UPLOAD_MB
+        value: "25"
+      - key: MAX_IMAGE_DIM
+        value: "12000"
+      - key: MAX_IMAGE_PIXELS
+        value: "64000000"
+      - key: MAX_TOTAL_STORAGE_MB
+        value: "512"
+      - key: MAX_CONCURRENT_JOBS
+        value: "2"
+      - key: PROCESSING_QUEUE_TIMEOUT_SECONDS
+        value: "10"
+      - key: PROCESSING_TIMEOUT_SECONDS
+        value: "90"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "120"
+      - key: RATE_LIMIT_UPLOADS_PER_MINUTE
+        value: "20"
+      - key: RATE_LIMIT_PROCESSING_PER_MINUTE
+        value: "24"
