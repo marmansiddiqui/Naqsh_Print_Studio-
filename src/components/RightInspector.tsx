@@ -1,11 +1,10 @@
-import { useCallback, useState, type RefObject } from 'react';
+import { type RefObject } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Brush,
   Check,
   CheckCircle2,
-  Copy,
   Crop,
   Download,
   Eraser,
@@ -119,18 +118,12 @@ interface RightInspectorProps {
   onCloseMobile?: () => void;
 }
 
-const SETUP_SNIPPET = `cd backend
-python3.11 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-uvicorn app.main:app --reload --port 8000`;
-
-const ROADMAP_PHASES = [
-  { phase: 1, title: 'Shell, FastAPI app & health check', status: 'Done' },
-  { phase: 2, title: 'Upload, crop, polygon & history', status: 'Done' },
-  { phase: 3, title: 'OpenCV Color Lab & GrabCut extraction', status: 'Done' },
-  { phase: 4, title: 'Mask brush, perspective, rotate & crop', status: 'Done' },
-  { phase: 5, title: 'Print sizing, PPI metadata & PNG export', status: 'Current' },
+const STUDIO_CAPABILITIES_SUMMARY = [
+  { phase: 1, title: 'Upload JPG/PNG/WebP & region selection', status: 'Local' },
+  { phase: 2, title: 'OpenCV.js Lab color & GrabCut masking', status: 'WASM' },
+  { phase: 3, title: 'Mask erase/restore, undo/redo & perspective', status: 'Local' },
+  { phase: 4, title: 'Lossless RGBA PNG export with PPI metadata', status: 'Local' },
+  { phase: 5, title: 'Zero servers, zero uploads, zero AI APIs', status: 'Active' },
 ];
 
 export function RightInspector({
@@ -199,18 +192,6 @@ export function RightInspector({
   isMobileOpen = false,
   onCloseMobile,
 }: RightInspectorProps) {
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
-
-  const handleCopySetup = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(SETUP_SNIPPET);
-      setCopiedSnippet(true);
-      window.setTimeout(() => setCopiedSnippet(false), 1800);
-    } catch {
-      setCopiedSnippet(false);
-    }
-  }, []);
-
   const isChecking = connection.status === 'checking';
   const isConnected = connection.status === 'connected';
   const isHealthy = isConnected && connection.data.status === 'ok';
@@ -675,8 +656,8 @@ export function RightInspector({
         {imageAsset && imageAsset.serverSync.status !== 'synced' && (
           <p className="text-[11px] leading-relaxed text-[#f2c97d]">
             {imageAsset.serverSync.status === 'uploading'
-              ? 'Waiting for backend upload to finish before extraction.'
-              : 'Start the FastAPI OpenCV backend and retry upload to run real extraction.'}
+              ? 'Decoding full-resolution pixels in browser memory…'
+              : 'Could not buffer image locally. Try a smaller photo (under 24 MP) and retry.'}
           </p>
         )}
 
@@ -1214,7 +1195,7 @@ export function RightInspector({
                   className="text-[11px] font-medium text-accent hover:text-accent-hover flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  Retry backend upload
+                  Retry decoding locally
                 </button>
               </div>
             )}
@@ -1222,11 +1203,11 @@ export function RightInspector({
         )}
       </section>
 
-      {/* 4. Live FastAPI Backend Status */}
+      {/* 4. On-Device OpenCV.js Web Worker Status */}
       <section ref={connectionSectionRef} className="p-4 border-b border-studio-border">
         <div className="flex items-center justify-between gap-2 mb-2">
           <h2 className="text-xs font-semibold text-ink-primary tracking-wide">
-            Backend connection
+            Browser CV engine
           </h2>
           <button
             type="button"
@@ -1239,11 +1220,11 @@ export function RightInspector({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 mb-1.5 text-xs">
+        <div className="flex items-center gap-2 mb-2 text-xs">
           {isChecking && (
             <>
               <Loader2 className="w-3.5 h-3.5 text-ink-secondary animate-spin shrink-0" />
-              <span className="text-ink-secondary">Checking {connection.endpoint}</span>
+              <span className="text-ink-secondary">Loading OpenCV.js WebAssembly…</span>
             </>
           )}
           {isConnected && (
@@ -1257,53 +1238,55 @@ export function RightInspector({
                 className={isHealthy ? 'text-[#7ed9a6] font-medium' : 'text-[#f2c97d] font-medium'}
               >
                 {isHealthy
-                  ? `Connected · v${connection.data.version}`
-                  : 'Connected · Missing packages'}
+                  ? `OpenCV.js ${connection.data.version} · Ready`
+                  : 'OpenCV.js partially loaded'}
               </span>
             </>
           )}
           {connection.status === 'offline' && (
             <>
               <AlertCircle className="w-3.5 h-3.5 text-[#f092b4] shrink-0" />
-              <span className="text-[#f092b4] font-medium">Offline · Backend unreachable</span>
+              <span className="text-[#f092b4] font-medium">Unsupported or failed to load</span>
             </>
           )}
         </div>
 
+        {isConnected && (
+          <ul className="space-y-1 text-[11px] mb-2.5">
+            {connection.data.dependencies.map((dep) => (
+              <li key={dep.import_name} className="flex items-center justify-between gap-2">
+                <span className="text-ink-secondary">{dep.name}</span>
+                <span className={dep.available ? 'text-[#7ed9a6] font-mono' : 'text-[#f092b4] font-mono'}>
+                  {dep.available ? 'OK' : 'Unavailable'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <p className="text-[11px] leading-relaxed text-ink-muted">
+          Photos stay strictly in your browser memory. No server upload, database, API key, or AI model is used.
+        </p>
+
         {connection.status === 'offline' && (
-          <div className="rounded-md bg-studio-canvas border border-studio-border p-2.5 mt-2">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="text-[11px] text-ink-secondary">Start locally</span>
-              <button
-                type="button"
-                onClick={handleCopySetup}
-                className="text-[11px] text-accent hover:text-accent-hover flex items-center gap-1 cursor-pointer"
-              >
-                {copiedSnippet ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                {copiedSnippet ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-            <pre className="text-[10px] leading-relaxed font-mono text-ink-primary overflow-x-auto whitespace-pre">
-              {SETUP_SNIPPET}
-            </pre>
+          <div className="rounded-md border border-[#5d2f3e] bg-[#25141b] p-2.5 mt-2 text-[11px] text-[#f7d6e2] leading-relaxed">
+            {connection.error}
           </div>
         )}
       </section>
 
-      {/* 5. Roadmap */}
+      {/* 5. Privacy & Capabilities */}
       <section className="p-4">
         <h2 className="text-xs font-semibold text-ink-primary tracking-wide mb-2.5">
-          Build phases
+          On-device pipeline
         </h2>
         <ol className="space-y-1.5 text-[11px]">
-          {ROADMAP_PHASES.map((item) => (
+          {STUDIO_CAPABILITIES_SUMMARY.map((item) => (
             <li key={item.phase} className="flex items-baseline justify-between gap-2">
               <span className="flex items-baseline gap-2 min-w-0">
                 <span
                   className={`font-mono tabular-nums ${
-                    item.phase === 5
-                      ? 'text-accent font-semibold'
-                      : 'text-[#7ed9a6]'
+                    item.phase === 5 ? 'text-accent font-semibold' : 'text-[#7ed9a6]'
                   }`}
                 >
                   0{item.phase}

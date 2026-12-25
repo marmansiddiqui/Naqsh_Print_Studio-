@@ -1,138 +1,29 @@
-# NAQSH Print Studio — Public Deployment Steps & Verification Checklist (Vercel + Render)
+# NAQSH Print Studio — Render Static Site Deployment Checklist
 
-> **Deployment status:** Not yet deployed. AI Studio has **no authorized Render or Vercel deployment tools**, so there is no live public backend/frontend URL yet. Push this project to GitHub and perform the dashboard actions below.
+> **Zero-budget static launch:** NAQSH Print Studio runs 100% inside the visitor's browser using OpenCV.js (WebAssembly), Canvas, and Web Workers. No Python server, backend, database, API key, or paid service is needed.
 
----
+## Publishing Steps (GitHub → Render Static Site)
 
-## Architecture Verified in Repo
+1. Push the project repository to **GitHub**.
+2. Log in to [dashboard.render.com](https://dashboard.render.com).
+3. Click **New +** → **Static Site** *(or choose **Blueprint** to auto-read `/render.yaml`)*.
+4. Connect your GitHub repository and configure:
+   - **Build Command:** `npm ci && npm run build`
+   - **Publish Directory:** `dist`
+   - **Environment Variables:** None required.
+5. Under **Redirects / Rewrites**, verify the SPA rule (auto-applied when using `render.yaml`):
+   - **Source:** `/*`
+   - **Destination:** `/index.html`
+   - **Action:** `Rewrite`
+6. Click **Create Static Site** and wait for the build to complete.
 
-- **Frontend (Vercel):** React 19 + TypeScript + Vite 8 + Konva.js (`vercel.json` builds `dist/`, adds HSTS & security headers, SPA rewrites). Reads `VITE_API_BASE_URL` (trimmed, trailing slash removed; never hardcodes `localhost`).
-- **Backend (Render Docker):** Python 3.11-slim (`backend/Dockerfile`) runs as unprivileged `appuser`, binds **`0.0.0.0:${PORT:-8000}`** (`--workers 1`, `--proxy-headers`, `--no-access-log`), exempts `/health` from rate limits for Render probes, and enforces:
-  - Strict HTTPS-only `ALLOWED_ORIGINS` (wildcards `*` and `http://` dropped when `APP_ENV=production`).
-  - Anonymous HMAC-signed `X-Session-Token` isolation (SHA-256 hash stored on disk; raw token never logged/stored).
-  - Sliding-window rate limits (`429` + `Retry-After`), bounded OpenCV concurrency (`503` / `504`), 25 MB / 64 MP upload limits, 512 MB ephemeral disk quota (`507`), and automatic background TTL cleanup every 5 minutes.
-  - Single-instance ephemeral storage (`numInstances: 1` in `render.yaml`) — does not promise persistence across container restarts.
+## Post-Deploy Verification Checklist
 
----
-
-## Exact Dashboard Actions
-
-### 1. Push the Project to GitHub
-1. Export/download the full project from AI Studio.
-2. Create a new GitHub repository (private or public) and push all project files. Confirm no `.env` files or secrets are committed (`.gitignore` already ignores `.env*` except `.env.example`).
-
-### 2. Deploy the Dockerized FastAPI Backend on Render
-1. Log in to [dashboard.render.com](https://dashboard.render.com).
-2. Click **New +** → **Blueprint**.
-3. Connect your GitHub repository. Render automatically detects **`/render.yaml`** (`runtime: docker`, `rootDir: backend`, `dockerfilePath: ./Dockerfile`, `healthCheckPath: /health`, `plan: standard`, `numInstances: 1`).
-4. When prompted for **`ALLOWED_ORIGINS`**, temporarily enter `https://placeholder.vercel.app` (you will update it in Step 4).
-5. Leave `SESSION_SECRET` to **Generate** (Render creates a random high-entropy secret automatically).
-6. Click **Apply** and wait for the Docker build to finish.
-7. Copy your live Render HTTPS URL (example format: `https://naqsh-print-studio-api.onrender.com`).
-
-### 3. Deploy the React + Vite Frontend on Vercel
-1. Log in to [vercel.com/dashboard](https://vercel.com/dashboard).
-2. Click **Add New…** → **Project** and import the same GitHub repository.
-3. Confirm Framework Preset is **Vite** (configured automatically by `/vercel.json`: Build `npm run build`, Output `dist`).
-4. Expand **Environment Variables** and add:
-   - **Name:** `VITE_API_BASE_URL`
-   - **Value:** `https://<your-render-service>.onrender.com` *(exact HTTPS URL, **no trailing slash**, **no `/api` suffix**, **no `localhost`**)*
-   - **Environments:** Production (and Preview if desired)
-5. Click **Deploy** and copy your live Vercel HTTPS URL (example format: `https://naqsh-print-studio.vercel.app`).
-
-### 4. Restrict Backend CORS to the Real Vercel Origin
-1. Go back to [dashboard.render.com](https://dashboard.render.com) → your service → **Environment**.
-2. Edit **`ALLOWED_ORIGINS`** to your exact Vercel HTTPS URL (no trailing slash, no `*`):
-   ```text
-   https://<your-vercel-app>.vercel.app
-   ```
-   *(If adding a custom domain later, comma-separate both exact `https://` origins: `https://app.yourdomain.com,https://<your-vercel-app>.vercel.app`.)*
-3. Click **Save, rebuild, and deploy** (or **Manual Deploy → Deploy latest commit**).
-
----
-
-## Environment Variables Summary
-
-### Vercel (Frontend)
-| Key | Value | Required |
-| --- | --- | --- |
-| `VITE_API_BASE_URL` | `https://<your-render-service>.onrender.com` | **Yes** |
-
-### Render (Backend — auto-populated by `render.yaml`)
-| Key | Production Value | Purpose |
-| --- | --- | --- |
-| `PORT` | *(injected automatically by Render, e.g. `10000`)* | Bound on `0.0.0.0:${PORT:-8000}` |
-| `APP_ENV` | `production` | Enforces HTTPS-only CORS |
-| `ALLOWED_ORIGINS` | `https://<your-vercel-app>.vercel.app` | Exact allowed frontend origin(s) |
-| `SESSION_SECRET` | *(auto-generated by Render)* | HMAC signing secret for session tokens |
-| `TRUST_PROXY_HEADERS` | `true` | Uses first `X-Forwarded-For` hop for hashed rate limits |
-| `ENABLE_DOCS` | `false` | Disables public `/docs` and `/openapi.json` |
-| `UPLOAD_DIR` | `/tmp/naqsh_uploads` | Private temp storage (`0700`/`0600`) |
-| `SESSION_TTL_SECONDS` | `3600` | Visitor session lifetime (1 hour) |
-| `UPLOAD_TTL_SECONDS` | `1800` | Temp artifact TTL before auto-deletion (30 min) |
-| `CLEANUP_INTERVAL_SECONDS` | `300` | Background cleanup sweep interval (5 min) |
-| `MAX_UPLOAD_MB` | `25` | Max upload size per image |
-| `MAX_IMAGE_DIM` | `12000` | Max width or height in px |
-| `MAX_IMAGE_PIXELS` | `64000000` | Decompression-bomb guard (64 MP) |
-| `MAX_TOTAL_STORAGE_MB` | `512` | Total ephemeral disk cap (`507` when full) |
-| `MAX_CONCURRENT_JOBS` | `2` | Simultaneous OpenCV/Pillow jobs (`503` when busy) |
-| `PROCESSING_QUEUE_TIMEOUT_SECONDS` | `10` | Max queue wait time |
-| `PROCESSING_TIMEOUT_SECONDS` | `90` | Hard per-job timeout (`504`) |
-| `RATE_LIMIT_PER_MINUTE` | `120` | Global req/min per hashed client IP |
-| `RATE_LIMIT_UPLOADS_PER_MINUTE` | `20` | Uploads/min per hashed client IP |
-| `RATE_LIMIT_PROCESSING_PER_MINUTE` | `24` | Extract/refine/export req/min per hashed IP |
-
----
-
-## Live Public Site Verification Checklist
-
-Replace `<RENDER_URL>` and `<VERCEL_URL>` with your real deployed URLs.
-
-### Automated CLI Checks (Git Bash)
-- [ ] **Health probe passes (`200 OK`, classical CV, no AI):**
-  ```bash
-  curl -sS https://<RENDER_URL>/health
-  ```
-  Confirm `"status": "ok"`, `"app_env": "production"`, `"processing_mode": "classical_cv"`, `"session_isolation": true`, `"ai_enabled": false`, and all 6 Python deps `"available": true`.
-- [ ] **Allowed Vercel origin receives CORS header:**
-  ```bash
-  curl -i -X OPTIONS https://<RENDER_URL>/uploads \
-    -H "Origin: https://<VERCEL_URL>" \
-    -H "Access-Control-Request-Method: POST" \
-    -H "Access-Control-Request-Headers: Content-Type, X-Session-Token"
-  ```
-  Confirm `access-control-allow-origin: https://<VERCEL_URL>` and `x-session-token` allowed.
-- [ ] **Untrusted origin is blocked by CORS:**
-  ```bash
-  curl -i -X OPTIONS https://<RENDER_URL>/uploads \
-    -H "Origin: https://evil.example.com" \
-    -H "Access-Control-Request-Method: POST"
-  ```
-  Confirm **no** `access-control-allow-origin` header is returned (never `*`).
-- [ ] **Protected route rejects missing session token (`401`):**
-  ```bash
-  curl -sS -o /dev/null -w "%{http_code}\n" https://<RENDER_URL>/uploads/00000000000000000000000000000000
-  ```
-  Expect `401`.
-- [ ] **Security headers present on Vercel frontend:**
-  ```bash
-  curl -sI https://<VERCEL_URL>
-  ```
-  Confirm `strict-transport-security`, `x-content-type-options: nosniff`, `x-frame-options: DENY`, and `referrer-policy: no-referrer`.
-
-### End-to-End Browser & Mobile Checks
-- [ ] Open `https://<VERCEL_URL>` on **desktop** and **phone** over HTTPS with no mixed-content or CORS errors in DevTools console.
-- [ ] Header reports backend online (no `localhost` requests in the Network tab).
-- [ ] Upload a real JPG/PNG/WebP hoodie photo (< 25 MB); confirm original pixel dimensions are displayed.
-- [ ] Verify invalid file rejection (rename a `.txt` to `.jpg` → clear error message).
-- [ ] Test crop rectangle + polygon selection at zoomed-in levels; confirm handles stay aligned with the image.
-- [ ] Test Color extraction (including white ink) **and** GrabCut with FG/BG brush strokes.
-- [ ] Test Erase / Restore brushes, Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and Checkerboard / Dark / Light / Split Compare previews.
-- [ ] Test 4-corner perspective correction, rotate/flip, and tight crop; verify invalid bowtie quad is blocked cleanly.
-- [ ] Export a `12 × 16 in @ 300 PPI` PNG and verify real transparency, dimensions, and `pHYs` DPI metadata:
-  ```bash
-  backend/.venv/Scripts/python.exe scripts/verify_png_transparency.py ~/Downloads/naqsh-print-XXXXXXXX.png
-  ```
-- [ ] **Session isolation check:** Open an incognito window (Visitor B) and confirm it gets a separate session and cannot access Visitor A's uploaded image ID (`404`).
-- [ ] **Cleanup check:** Delete the image in the UI (or wait > 30 min) and verify expired artifacts are removed from `/tmp/naqsh_uploads`.
-- [ ] **Rate/capacity check:** Confirm repeated rapid requests eventually return friendly `429` messages with `Retry-After` rather than crashing the container.
+- [ ] Site opens over HTTPS on **desktop** and **phone** with no console errors.
+- [ ] Header shows **On-Device CV** (green) and the right panel lists `OpenCV.js (WASM)`, `GrabCut`, `CIELAB Color`, `Perspective Warp`, `Morphology & Holes`, and `Web Worker` as `OK`.
+- [ ] DevTools Network tab shows **zero** requests to `localhost`, `127.0.0.1`, `/api`, or any external AI API — all assets come from your Render domain (`dist/assets/*`, `dist/cv-worker.js`, `dist/cv-engine.js`, `dist/vendor/opencv.js`).
+- [ ] Upload a JPG, PNG, or WebP hoodie photo (< 25 MB, ≤ 8192 px, ≤ 24 MP); confirm invalid renamed `.txt` files are rejected cleanly.
+- [ ] Test Color extraction (including white ink) and GrabCut with foreground/background strokes.
+- [ ] Test Erase/Restore mask brushes, Undo/Redo, 4-corner perspective warp, rotate/flip, tight crop, and transparent checkerboard/dark/light previews.
+- [ ] Export a `12 × 16 in @ 300 PPI` RGBA PNG and confirm real transparency and `pHYs` 300 PPI metadata (`scripts/verify_png_transparency.py <downloaded.png>`).
+- [ ] Confirm mobile layout shows the canvas immediately and toggles controls via the **Controls** drawer button.

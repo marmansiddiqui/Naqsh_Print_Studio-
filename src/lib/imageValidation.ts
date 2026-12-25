@@ -1,8 +1,8 @@
 export const MAX_UPLOAD_MB = 25;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 export const MIN_IMAGE_DIM = 16;
-export const MAX_IMAGE_DIM = 12000;
-export const MAX_IMAGE_PIXELS = 64_000_000;
+export const MAX_IMAGE_DIM = 8192;
+export const MAX_IMAGE_PIXELS = 24_000_000;
 
 export type SupportedFormat = 'jpg' | 'png' | 'webp';
 
@@ -165,7 +165,7 @@ export async function validateAndDecodeImageFile(file: File): Promise<ValidatedL
 
     if (width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM || width * height > MAX_IMAGE_PIXELS) {
       throw new Error(
-        `Image resolution (${width} × ${height} px) exceeds the safe studio limit (${MAX_IMAGE_DIM} px max side, 64 MP max).`,
+        `Image resolution (${width} × ${height} px) exceeds the safe browser limit (${MAX_IMAGE_DIM} px max side, 24 MP max).`,
       );
     }
 

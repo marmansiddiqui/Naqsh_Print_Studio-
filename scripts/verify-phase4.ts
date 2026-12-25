@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { isRefineResponse } from '../src/lib/api.ts';
 import { imagePointToStagePoint, stagePointToImagePoint } from '../src/lib/coordinates.ts';
 import {
   createInitialMaskHistory,
@@ -182,27 +181,4 @@ for (const zoom of [0.25, 0.5, 1, 2.5, 6]) {
   assert.ok(Math.abs(back.y - imgPt.y) < 1e-6);
 }
 
-// 5. RefineResponse runtime guard
-assert.equal(
-  isRefineResponse({
-    refinement_id: 'a'.repeat(32),
-    image_id: 'b'.repeat(32),
-    extraction_id: 'c'.repeat(32),
-    width: 400,
-    height: 300,
-    original_width: 1200,
-    original_height: 900,
-    foreground_pixels: 45200,
-    is_empty: false,
-    result_bbox: { x: 0, y: 0, width: 400, height: 300 },
-    warnings: [],
-    preview_url: '/extractions/' + 'a'.repeat(32) + '/preview',
-    mask_url: '/extractions/' + 'a'.repeat(32) + '/mask',
-    created_at_utc: '2026-12-25T00:00:00+00:00',
-    expires_at_utc: '2026-12-25T01:00:00+00:00',
-  }),
-  true,
-);
-assert.equal(isRefineResponse({ bad: true }), false);
-
-console.log('Phase 4 verification passed: mask history, perspective quad validation, tight crop bounds, zoom mapping, and API guard.');
+console.log('Phase 4 verification passed: mask history, perspective quad validation, tight crop bounds, and zoom mapping.');

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { isExportResponse } from '../src/lib/api.ts';
 import {
   computeExportCanvasPixels,
   computeExportPlacement,
@@ -78,40 +77,4 @@ assert.equal(placeNative.y, 4800 - 100 - 400);
 const badPad = computeExportPlacement(800, 400, 400, 400, 300, 198, 'center', 'center', true);
 assert.equal(badPad.paddingValid, false);
 
-// 5. ExportResponse runtime guard
-assert.equal(
-  isExportResponse({
-    export_id: 'a'.repeat(32),
-    artifact_id: 'b'.repeat(32),
-    width_px: 3600,
-    height_px: 4800,
-    width_in: 12,
-    height_in: 16,
-    width_cm: 30.48,
-    height_cm: 40.64,
-    ppi: 300,
-    source_width_px: 1200,
-    source_height_px: 1600,
-    artwork_width_px: 1000,
-    artwork_height_px: 1200,
-    placement: { x: 0, y: 240, width: 3600, height: 4320 },
-    padding_px: 0,
-    align_x: 'center',
-    align_y: 'center',
-    scale_factor: 3.6,
-    interpolated: true,
-    upscaled: true,
-    resampling_method: 'bicubic_interpolation',
-    effective_ppi: 83.3,
-    has_transparency: true,
-    file_size_bytes: 512000,
-    warnings: ['interpolation warning'],
-    download_url: '/exports/' + 'a'.repeat(32) + '/download',
-    created_at_utc: '2026-12-25T00:00:00+00:00',
-    expires_at_utc: '2026-12-25T01:00:00+00:00',
-  }),
-  true,
-);
-assert.equal(isExportResponse({ invalid: true }), false);
-
-console.log('Phase 5 verification passed: presets, unit conversion, aspect-preserving placement, padding bounds, and API guard.');
+console.log('Phase 5 verification passed: presets, unit conversion, aspect-preserving placement, and padding bounds.');

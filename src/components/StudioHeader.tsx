@@ -156,7 +156,7 @@ export function StudioHeader({
                   ? 'border-studio-border bg-studio-surface text-ink-secondary'
                   : 'border-[#512a36] bg-[#24141a] text-[#f092b4] hover:bg-[#2d1921]'
           }`}
-          title="View backend health details in the right panel"
+          title="View on-device OpenCV.js engine status in the right panel"
         >
           {isChecking && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
           {isConnected && !isDegraded && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
@@ -165,12 +165,12 @@ export function StudioHeader({
           )}
           <span className="hidden md:inline">
             {isChecking
-              ? 'Checking API'
+              ? 'Loading CV'
               : isDegraded
-                ? 'API Degraded'
+                ? 'CV Partial'
                 : isConnected
-                  ? 'API Connected'
-                  : 'API Offline'}
+                  ? 'On-Device CV'
+                  : 'CV Error'}
           </span>
           {connection.status === 'connected' && (
             <span className="font-mono tabular-nums text-[11px] opacity-80 hidden lg:inline">
@@ -183,8 +183,8 @@ export function StudioHeader({
           type="button"
           onClick={onRefreshHealth}
           disabled={isChecking}
-          aria-label="Recheck backend health"
-          title="Recheck /health endpoint"
+          aria-label="Reinitialize browser OpenCV engine"
+          title="Recheck browser OpenCV.js engine"
           className="h-8 w-8 rounded-md border border-studio-border bg-studio-surface text-ink-secondary hover:text-ink-primary hover:bg-studio-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center transition-colors shrink-0 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />

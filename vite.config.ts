@@ -4,22 +4,38 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+const OPENCV_SRC = path.resolve(__dirname, 'node_modules/@techstark/opencv-js/dist/opencv.js');
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Serves OpenCV.js from node_modules in dev and copies it into dist/vendor/opencv.js
+      // during `npm run build` so the static bundle stays self-contained with zero CDN calls.
       {
-        name: 'copy-unbundled-src-assets',
-        apply: 'build',
+        name: 'serve-and-copy-opencv',
+        configureServer(server) {
+          server.middlewares.use('/vendor/opencv.js', (_req, res, next) => {
+            if (!fs.existsSync(OPENCV_SRC)) {
+              next();
+              return;
+            }
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            fs.createReadStream(OPENCV_SRC).pipe(res);
+          });
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
           const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir) && fs.existsSync(OPENCV_SRC)) {
+            const vendorDir = path.resolve(distDir, 'vendor');
+            fs.mkdirSync(vendorDir, {recursive: true});
+            fs.copyFileSync(OPENCV_SRC, path.resolve(vendorDir, 'opencv.js'));
+          }
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -45,13 +61,6 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
-      proxy: {
-        '/api': {
-          target: process.env.BACKEND_URL || 'http://127.0.0.1:8000',
-          changeOrigin: true,
-          rewrite: (requestPath: string) => requestPath.replace(/^\/api/, ''),
-        },
-      },
     },
   };
 });

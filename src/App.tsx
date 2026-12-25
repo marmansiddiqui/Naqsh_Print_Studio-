@@ -14,16 +14,14 @@ import {
 } from '@/src/components/StudioCanvas';
 import { StudioHeader } from '@/src/components/StudioHeader';
 import {
-  BackendError,
-  deleteBackendUpload,
-  fetchBackendHealth,
-  fetchPngAssetAsImage,
-  HEALTH_ENDPOINT,
-  runBackendExport,
-  runBackendExtraction,
-  runBackendRefinement,
-  uploadImageToBackend,
-} from '@/src/lib/api';
+  checkLocalEngineHealth,
+  deleteLocalSourceImage,
+  EngineError,
+  runLocalExport,
+  runLocalExtraction,
+  runLocalRefinement,
+  storeLocalSourceImage,
+} from '@/src/lib/localEngine';
 import { validateAndDecodeImageFile } from '@/src/lib/imageValidation';
 import {
   createInitialMaskHistory,
@@ -184,7 +182,7 @@ export default function App() {
 
   const [connection, setConnection] = useState<BackendConnectionState>({
     status: 'checking',
-    endpoint: HEALTH_ENDPOINT,
+    endpoint: 'local://opencv-worker',
     lastCheckedAt: null,
   });
 
@@ -217,12 +215,12 @@ export default function App() {
   const checkHealth = useCallback(async () => {
     setConnection((prev) => ({
       status: 'checking',
-      endpoint: HEALTH_ENDPOINT,
+      endpoint: 'local://opencv-worker',
       lastCheckedAt: prev.lastCheckedAt,
     }));
 
     try {
-      const result = await fetchBackendHealth();
+      const result = await checkLocalEngineHealth();
       setConnection({
         status: 'connected',
         endpoint: result.endpoint,
@@ -232,11 +230,13 @@ export default function App() {
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Unable to reach the FastAPI /health endpoint.';
-      const latencyMs = err instanceof BackendError ? err.latencyMs : null;
+        err instanceof Error
+          ? err.message
+          : 'OpenCV.js WebAssembly engine could not initialize in this browser.';
+      const latencyMs = err instanceof EngineError ? err.latencyMs : null;
       setConnection({
         status: 'offline',
-        endpoint: HEALTH_ENDPOINT,
+        endpoint: 'local://opencv-worker',
         latencyMs,
         lastCheckedAt: Date.now(),
         error: message,
@@ -280,37 +280,55 @@ export default function App() {
     [fitContent],
   );
 
-  const syncFileToBackend = useCallback(
-    async (file: File, token: number) => {
+  const syncFileLocally = useCallback(
+    async (
+      file: File,
+      element: HTMLImageElement,
+      width: number,
+      height: number,
+      format: 'jpg' | 'png' | 'webp',
+      mimeType: string,
+      hasAlpha: boolean,
+      token: number,
+    ) => {
       try {
-        const uploaded = await uploadImageToBackend(file);
+        const stored = await storeLocalSourceImage({
+          file,
+          element,
+          width,
+          height,
+          format,
+          mimeType,
+          hasAlpha,
+        });
         if (uploadTokenRef.current !== token) {
-          void deleteBackendUpload(uploaded.image_id);
+          deleteLocalSourceImage(stored.image_id);
           return;
         }
         setImageAsset((prev) => {
           if (!prev || prev.file !== file) return prev;
           return {
             ...prev,
-            hasAlpha: uploaded.has_alpha,
+            hasAlpha: stored.has_alpha,
             serverSync: {
               status: 'synced',
-              imageId: uploaded.image_id,
-              expiresAtUtc: uploaded.expires_at_utc,
-              mimeType: uploaded.mime_type,
-              hasAlpha: uploaded.has_alpha,
-              colorMode: uploaded.color_mode,
-              width: uploaded.width,
-              height: uploaded.height,
-              imageUrl: uploaded.image_url,
+              imageId: stored.image_id,
+              expiresAtUtc: stored.expires_at_utc,
+              mimeType: stored.mime_type,
+              hasAlpha: stored.has_alpha,
+              colorMode: stored.color_mode,
+              width: stored.width,
+              height: stored.height,
+              imageUrl: stored.image_url,
             },
           };
         });
-        void checkHealth();
       } catch (err) {
         if (uploadTokenRef.current !== token) return;
         const message =
-          err instanceof Error ? err.message : 'Could not upload file to the FastAPI backend.';
+          err instanceof Error
+            ? err.message
+            : 'Could not buffer image pixels in browser memory.';
         setImageAsset((prev) => {
           if (!prev || prev.file !== file) return prev;
           return {
@@ -320,7 +338,7 @@ export default function App() {
         });
       }
     },
-    [checkHealth],
+    [],
   );
 
   const resetRefinementState = useCallback(
@@ -375,7 +393,7 @@ export default function App() {
         }
 
         if (imageAsset?.serverSync.status === 'synced') {
-          void deleteBackendUpload(imageAsset.serverSync.imageId);
+          deleteLocalSourceImage(imageAsset.serverSync.imageId);
         }
         if (activeObjectUrlRef.current) URL.revokeObjectURL(activeObjectUrlRef.current);
         activeObjectUrlRef.current = validated.objectUrl;
@@ -407,7 +425,16 @@ export default function App() {
         setActiveTool('crop');
         fitContent(validated.width, validated.height);
 
-        void syncFileToBackend(validated.file, token);
+        void syncFileLocally(
+          validated.file,
+          validated.element,
+          validated.width,
+          validated.height,
+          validated.format,
+          validated.mimeType,
+          validated.hasAlpha,
+          token,
+        );
       } catch (err) {
         const message =
           err instanceof Error
@@ -418,7 +445,7 @@ export default function App() {
         setIsDecoding(false);
       }
     },
-    [fitContent, imageAsset, resetRefinementState, revokePreviewUrls, syncFileToBackend],
+    [fitContent, imageAsset, resetRefinementState, revokePreviewUrls, syncFileLocally],
   );
 
   const handleFileInputChange = useCallback(
@@ -439,14 +466,22 @@ export default function App() {
     const token = uploadTokenRef.current + 1;
     uploadTokenRef.current = token;
     setImageAsset((prev) => (prev ? { ...prev, serverSync: { status: 'uploading' } } : prev));
-    void syncFileToBackend(imageAsset.file, token);
-  }, [imageAsset, syncFileToBackend]);
+    void syncFileLocally(
+      imageAsset.file,
+      imageAsset.element,
+      imageAsset.width,
+      imageAsset.height,
+      imageAsset.format,
+      imageAsset.mimeType,
+      imageAsset.hasAlpha,
+      token,
+    );
+  }, [imageAsset, syncFileLocally]);
 
   const handleRemoveImage = useCallback(() => {
     uploadTokenRef.current += 1;
     if (imageAsset?.serverSync.status === 'synced') {
-      void deleteBackendUpload(imageAsset.serverSync.imageId);
-      void checkHealth();
+      deleteLocalSourceImage(imageAsset.serverSync.imageId);
     }
     if (activeObjectUrlRef.current) {
       URL.revokeObjectURL(activeObjectUrlRef.current);
@@ -467,7 +502,7 @@ export default function App() {
     setHistory(createInitialSelectionHistory());
     setActiveTool('pan');
     fitContent(ARTBOARD_WIDTH, ARTBOARD_HEIGHT);
-  }, [checkHealth, fitContent, imageAsset, resetRefinementState, revokePreviewUrls]);
+  }, [fitContent, imageAsset, resetRefinementState, revokePreviewUrls]);
 
   const handleSamplePixel = useCallback(
     (label: 'fg' | 'bg', point: Point2D) => {
@@ -503,9 +538,7 @@ export default function App() {
 
   const handleRunExtraction = useCallback(async () => {
     if (!imageAsset || imageAsset.serverSync.status !== 'synced') {
-      setExtractionError(
-        'Upload must be synced with the FastAPI OpenCV backend before extracting artwork.',
-      );
+      setExtractionError('Wait until the image finishes decoding in browser memory before extracting.');
       return;
     }
 
@@ -519,7 +552,7 @@ export default function App() {
           ? history.present.polygon.points
           : null;
 
-      const meta = await runBackendExtraction({
+      const result = await runLocalExtraction({
         imageId: imageAsset.serverSync.imageId,
         mode: extractionMode,
         cropRect: history.present.cropRect,
@@ -530,31 +563,20 @@ export default function App() {
         settings: extractionSettings,
       });
 
-      const [previewImg, maskImg] = await Promise.all([
-        fetchPngAssetAsImage(meta.preview_url),
-        fetchPngAssetAsImage(meta.mask_url),
-      ]);
-
       revokePreviewUrls();
       revokeRefinedUrls();
       previewUrlsRef.current = {
-        preview: previewImg.objectUrl,
-        mask: maskImg.objectUrl,
+        preview: result.previewObjectUrl,
+        mask: result.maskObjectUrl,
       };
 
-      setExtractionPreview({
-        meta,
-        previewObjectUrl: previewImg.objectUrl,
-        previewElement: previewImg.element,
-        maskObjectUrl: maskImg.objectUrl,
-        maskElement: maskImg.element,
-      });
+      setExtractionPreview(result);
       setRefinedPreview(null);
       setMaskHistory(createInitialMaskHistory());
       setHasPendingRefinement(false);
-      setViewMode(meta.confidence === 'empty' ? 'overlay' : 'extracted');
+      setViewMode(result.meta.confidence === 'empty' ? 'overlay' : 'extracted');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'OpenCV extraction request failed.';
+      const message = err instanceof Error ? err.message : 'OpenCV.js extraction failed.';
       setExtractionError(message);
     } finally {
       setIsExtracting(false);
@@ -574,9 +596,7 @@ export default function App() {
 
   const handleApplyRefinement = useCallback(async () => {
     if (!imageAsset || imageAsset.serverSync.status !== 'synced' || !extractionPreview) {
-      setRefinementError(
-        'Run extraction with the FastAPI OpenCV backend before applying refinement.',
-      );
+      setRefinementError('Run extraction first before applying mask or perspective refinement.');
       return;
     }
 
@@ -584,7 +604,7 @@ export default function App() {
     setRefinementError(null);
 
     try {
-      const meta = await runBackendRefinement({
+      const result = await runLocalRefinement({
         imageId: imageAsset.serverSync.imageId,
         extractionId: extractionPreview.meta.extraction_id,
         maskEdits: maskHistory.present,
@@ -593,26 +613,15 @@ export default function App() {
         tightCrop,
       });
 
-      const [previewImg, maskImg] = await Promise.all([
-        fetchPngAssetAsImage(meta.preview_url),
-        fetchPngAssetAsImage(meta.mask_url),
-      ]);
-
       revokeRefinedUrls();
       refinedUrlsRef.current = {
-        preview: previewImg.objectUrl,
-        mask: maskImg.objectUrl,
+        preview: result.previewObjectUrl,
+        mask: result.maskObjectUrl,
       };
 
-      setRefinedPreview({
-        meta,
-        previewObjectUrl: previewImg.objectUrl,
-        previewElement: previewImg.element,
-        maskObjectUrl: maskImg.objectUrl,
-        maskElement: maskImg.element,
-      });
+      setRefinedPreview(result);
       setHasPendingRefinement(false);
-      if (meta.is_empty) {
+      if (result.meta.is_empty) {
         setViewMode('overlay');
       } else if (viewMode === 'source') {
         setViewMode('extracted');
@@ -621,8 +630,7 @@ export default function App() {
         setActiveTool('pan');
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'OpenCV refinement request failed.';
+      const message = err instanceof Error ? err.message : 'OpenCV.js refinement failed.';
       setRefinementError(message);
     } finally {
       setIsRefining(false);
@@ -654,13 +662,12 @@ export default function App() {
     setIsExporting(true);
     setExportError(null);
     try {
-      const meta = await runBackendExport(activeExportArtifactId, exportConfig);
-      const previewAsset = await fetchPngAssetAsImage(meta.download_url);
+      const result = await runLocalExport(activeExportArtifactId, exportConfig);
       revokeExportUrl();
-      exportUrlRef.current = previewAsset.objectUrl;
+      exportUrlRef.current = result.previewObjectUrl;
       setExportPreview({
-        meta,
-        previewObjectUrl: previewAsset.objectUrl,
+        meta: result.meta,
+        previewObjectUrl: result.previewObjectUrl,
         configSnapshot: { ...exportConfig },
       });
     } catch (err) {

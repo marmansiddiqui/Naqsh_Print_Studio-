@@ -141,7 +141,7 @@ interface LiveMaskBuffers {
 /**
  * Builds fast interactive RGBA and mask preview canvases by applying non-destructive
  * erase/restore brush strokes over a scaled preview copy of original RGB + base extraction mask.
- * Full-resolution processing always happens on the FastAPI OpenCV backend via POST /refine.
+ * Full-resolution processing always happens in the on-device OpenCV.js Web Worker.
  */
 function buildLiveMaskPreview(
   sourceImg: HTMLImageElement,

@@ -3,8 +3,8 @@ import type { ExportAlignX, ExportAlignY, ExportUnit } from '@/src/types/studio'
 export const CM_PER_INCH = 2.54;
 export const DEFAULT_EXPORT_PPI = 300;
 export const MIN_EXPORT_DIM = 16;
-export const MAX_EXPORT_DIM = 12000;
-export const MAX_EXPORT_PIXELS = 64_000_000;
+export const MAX_EXPORT_DIM = 8192;
+export const MAX_EXPORT_PIXELS = 36_000_000;
 
 export interface PrintPreset {
   id: string;
@@ -114,7 +114,7 @@ export function computeExportCanvasPixels(
       widthPx,
       heightPx,
       valid: false,
-      error: `Canvas (${widthPx}×${heightPx} px) exceeds the 64 MP export limit.`,
+      error: `Canvas (${widthPx}×${heightPx} px) exceeds the safe 36 MP browser export limit.`,
     };
   }
 
@@ -135,7 +135,7 @@ export interface PlacementPreviewResult {
 }
 
 /**
- * Mirrors backend Pillow placement math for live canvas preview and pre-export warnings.
+ * Mirrors OpenCV.js worker placement math for live canvas preview and pre-export warnings.
  * Always preserves artwork aspect ratio — never stretches silently.
  */
 export function computeExportPlacement(
