@@ -90,6 +90,6 @@ Accept the default prompts (framework: Vite, output directory: `dist`).
 | --- | --- |
 | **`npm ci` fails with missing `package-lock.json`** | `vercel.json` already sets `installCommand` to `npm install`. If you overrode it in the Vercel UI, change it back to `npm install` (or run `npm install` locally and commit `package-lock.json`). |
 | **Header shows "CV Error" / OpenCV failed to load** | Verify `/vendor/opencv.js`, `/cv-worker.js`, and `/cv-engine.js` return `200 OK` with `Content-Type: application/javascript` in DevTools Network. Clear cache and hard-refresh. |
-| **Node version error during build** | In Vercel Project Settings → General → Node.js Version, select **22.x** (requires `^20.19.0 || >=22.12.0`). |
+| **Node version error during build** | In Vercel Project Settings → General → Node.js Version, select **22.x** (matches `engines.node` in `package.json`). |
 | **Slow first load on mobile data** | OpenCV.js WASM (~13 MB raw / compressed over Vercel CDN) downloads once and is cached immutably (`max-age=31536000`). Subsequent visits load instantaneously. |
 | **Out-of-memory error on a very large photo** | Photos are capped at 24 MP / 8192 px and exports at 36 MP / 8192 px to protect browser RAM. Crop closer or resize the source image first. |
