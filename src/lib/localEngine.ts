@@ -270,7 +270,7 @@ export function getCachedCapabilities(): LocalEngineCapabilities | null {
   return cachedCapabilities;
 }
 
-export async function checkLocalEngineHealth(timeoutMs = 30000): Promise<HealthCheckResult> {
+export async function checkLocalEngineHealth(timeoutMs = 60000): Promise<HealthCheckResult> {
   const startedAt = performance.now();
   const result = await sendWorkerMessage<{
     version: string;
